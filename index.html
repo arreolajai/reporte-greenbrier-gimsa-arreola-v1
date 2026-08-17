@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Greenbrier GIMSA - Reporte de Fin de Semana</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Dexie.js (IndexedDB wrapper) -->
+  <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.js"></script>
+  <!-- html2pdf.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --gb-navy: #002B49;
+      --gb-blue: #005A9C;
+      --gb-slate: #4A5568;
+    }
+    .bg-gb-navy { background-color: var(--gb-navy); }
+    .bg-gb-blue { background-color: var(--gb-blue); }
+    .text-gb-navy { color: var(--gb-navy); }
+    .border-gb-navy { border-color: var(--gb-navy); }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans text-gray-800 min-h-screen flex flex-col justify-between">
+
+  <!-- ENCABEZADO / NAVBAR -->
+  <header class="bg-gb-navy text-white shadow-md sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+      <div class="flex items-center space-x-3 cursor-pointer" onclick="showScreen('home')">
+        <div class="bg-white text-gb-navy font-black px-2 py-1 rounded text-lg tracking-wider">GREENBRIER</div>
+        <div class="hidden sm:block border-l border-gray-400 h-6"></div>
+        <span class="text-xs sm:text-sm font-semibold tracking-wide text-gray-200">GIMSA</span>
+      </div>
+      <button onclick="showScreen('home')" class="flex items-center space-x-1 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-sm font-medium transition">
+        <i data-lucide="home" class="w-4 h-4"></i>
+        <span>Menú</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-7xl mx-auto w-full p-4 flex-grow">
+
+    <!-- 1. PANTALLA DE INICIO -->
+    <section id="screen-home" class="space-y-6">
+      <div class="text-center py-6 bg-white rounded-xl shadow-sm border border-gray-200">
+        <h1 class="text-2xl sm:text-3xl font-bold text-gb-navy">Reporte de Fin de Semana</h1>
+        <p class="text-gray-500 text-sm mt-1">Gestión y control offline de guardias de mantenimiento</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button onclick="createNewReport()" class="flex flex-col items-center justify-center p-6 bg-white rounded-xl shadow-sm border border-gray-200 hover:border-gb-blue hover:shadow-md transition text-gb-navy group">
+          <div class="p-4 rounded-full bg-blue-50 text-gb-blue group-hover:bg-gb-blue group-hover:text-white transition mb-3">
+            <i data-lucide="plus-circle" class="w-8 h-8"></i>
+          </div>
+          <span class="font-bold text-lg">Crear Nuevo Reporte</span>
+          <span class="text-xs text-gray-500 mt-1">Registrar actividades y guardias</span>
+        </button>
+
+        <button onclick="showScreen('history')" class="flex flex-col items-center justify-center p-6 bg-white rounded-xl shadow-sm border border-gray-200 hover:border-gb-blue hover:shadow-md transition text-gb-navy group">
+          <div class="p-4 rounded-full bg-blue-50 text-gb-blue group-hover:bg-gb-blue group-hover:text-white transition mb-3">
+            <i data-lucide="file-text" class="w-8 h-8"></i>
+          </div>
+          <span class="font-bold text-lg">Ver Historial</span>
+          <span class="text-xs text-gray-500 mt-1">Consultar y exportar reportes</span>
+        </button>
+
+        <button onclick="showScreen('backup')" class="flex flex-col items-center justify-center p-6 bg-white rounded-xl shadow-sm border border-gray-200 hover:border-gb-blue hover:shadow-md transition text-gb-navy group">
+          <div class="p-4 rounded-full bg-blue-50 text-gb-blue group-hover:bg-gb-blue group-hover:text-white transition mb-3">
+            <i data-lucide="database" class="w-8 h-8"></i>
+          </div>
+          <span class="font-bold text-lg">Respaldo</span>
+          <span class="text-xs text-gray-500 mt-1">Exportar / Importar base de datos</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. PANTALLA CREAR / EDITAR REPORTE -->
+    <section id="screen-form" class="hidden space-y-6">
+      <div class="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+        <h2 id="form-title" class="text-xl font-bold text-gb-navy">Nuevo Reporte de Mantenimiento</h2>
+        <button onclick="showScreen('home')" class="text-gray-500 hover:text-red-600 font-medium text-sm">Cancelar</button>
+      </div>
+
+      <form id="report-form" onsubmit="event.preventDefault();" class="space-y-6">
+        <input type="hidden" id="report-id">
+
+        <!-- TABLA DINÁMICA DE ACTIVIDADES -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 space-y-4">
+          <div class="flex justify-between items-center border-b pb-2">
+            <h3 class="font-bold text-lg text-gb-navy flex items-center gap-2">
+              <i data-lucide="wrench" class="w-5 h-5 text-gb-blue"></i> Actividades de Mantenimiento
+            </h3>
+            <button type="button" onclick="addActivityRow()" class="bg-gb-blue text-white px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1 hover:bg-blue-800 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Agregar Actividad
+            </button>
+          </div>
+
+          <div id="activities-container" class="space-y-4">
+            <!-- Filas dinámicas de actividades -->
+          </div>
+        </div>
+
+        <!-- GUARDIAS DE FIN DE SEMANA -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Guardia Sábado -->
+          <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 space-y-3">
+            <div class="flex justify-between items-center border-b pb-2">
+              <h3 class="font-bold text-gb-navy flex items-center gap-2">
+                <i data-lucide="users" class="w-5 h-5 text-gb-blue"></i> Guardia Sábado
+              </h3>
+              <button type="button" onclick="addGuardRow('sabado')" class="text-gb-blue font-bold text-sm hover:underline">+ Agregar persona</button>
+            </div>
+            <div id="guards-sabado" class="space-y-2"></div>
+          </div>
+
+          <!-- Guardia Domingo -->
+          <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 space-y-3">
+            <div class="flex justify-between items-center border-b pb-2">
+              <h3 class="font-bold text-gb-navy flex items-center gap-2">
+                <i data-lucide="users" class="w-5 h-5 text-gb-blue"></i> Guardia Domingo
+              </h3>
+              <button type="button" onclick="addGuardRow('domingo')" class="text-gb-blue font-bold text-sm hover:underline">+ Agregar persona</button>
+            </div>
+            <div id="guards-domingo" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- BOTONES DE ACCIÓN -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-wrap gap-3 justify-end">
+          <button type="button" onclick="showScreen('home')" class="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-50 text-sm font-medium">Cancelar</button>
+          <button type="button" onclick="duplicateCurrentReport()" class="px-4 py-2 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded-lg text-sm font-medium flex items-center gap-1">
+            <i data-lucide="copy" class="w-4 h-4"></i> Copiar como nuevo
+          </button>
+          <button type="button" onclick="saveReport(false)" class="px-5 py-2 bg-gb-navy text-white rounded-lg text-sm font-medium hover:bg-slate-800 transition">Guardar</button>
+          <button type="button" onclick="saveReport(true)" class="px-5 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 transition flex items-center gap-1">
+            <i data-lucide="file-down" class="w-4 h-4"></i> Guardar y Generar PDF
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 3. PANTALLA HISTORIAL -->
+    <section id="screen-history" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row gap-4 justify-between items-center">
+        <h2 class="text-xl font-bold text-gb-navy">Historial de Reportes</h2>
+        <div class="flex flex-wrap gap-2 w-full md:w-auto">
+          <input type="text" id="filter-search" oninput="loadHistory()" placeholder="Buscar por área o coordinador..." class="border p-2 rounded-lg text-sm flex-grow md:w-64">
+          <select id="filter-type" onchange="loadHistory()" class="border p-2 rounded-lg text-sm">
+            <option value="">Todos los tipos</option>
+            <option value="Correctivo">Correctivo</option>
+            <option value="Preventivo">Preventivo</option>
+            <option value="Predictivo">Predictivo</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-3">
+        <!-- Lista cargada dinámicamente -->
+      </div>
+    </section>
+
+    <!-- 4. PANTALLA RESPALDO -->
+    <section id="screen-backup" class="hidden space-y-6">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-4 max-w-xl mx-auto">
+        <h2 class="text-xl font-bold text-gb-navy border-b pb-2">Gestión de Respaldos (Offline)</h2>
+        <p class="text-sm text-gray-600">Exporta la base de datos completa a un archivo local JSON para resguardar la información o transferirla a otro equipo.</p>
+        
+        <div class="space-y-4 pt-2">
+          <button onclick="exportBackup()" class="w-full py-3 bg-gb-blue text-white font-semibold rounded-lg hover:bg-blue-800 transition flex items-center justify-center gap-2">
+            <i data-lucide="download" class="w-5 h-5"></i> Exportar Respaldo (JSON)
+          </button>
+
+          <hr>
+
+          <div class="space-y-2">
+            <label class="block text-sm font-semibold text-gray-700">Restaurar desde archivo:</label>
+            <input type="file" id="import-file" accept=".json" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-gb-blue hover:file:bg-blue-100">
+            <button onclick="importBackup()" class="w-full py-3 bg-slate-700 text-white font-semibold rounded-lg hover:bg-slate-800 transition flex items-center justify-center gap-2 mt-2">
+              <i data-lucide="upload" class="w-5 h-5"></i> Cargar y Restaurar Respaldo
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plantilla Invisible para Generación de PDF -->
+    <div class="hidden">
+      <div id="pdf-template" class="p-8 bg-white text-black space-y-6">
+        <div class="flex justify-between items-center border-b-2 border-gb-navy pb-4">
+          <div>
+            <h1 class="text-2xl font-black text-gb-navy">GREENBRIER GIMSA</h1>
+            <h2 class="text-base font-bold text-gray-700">Reporte de Mantenimiento de Fin de Semana</h2>
+          </div>
+          <div class="text-right text-xs text-gray-500">
+            <p id="pdf-id"></p>
+            <p id="pdf-date"></p>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="font-bold text-md text-gb-navy border-b mb-2">Actividades Registradas</h3>
+          <table class="w-full text-xs border-collapse border border-gray-300">
+            <thead>
+              <tr class="bg-gray-100">
+                <th class="border p-1">Tipo</th>
+                <th class="border p-1">Área</th>
+                <th class="border p-1">Descripción</th>
+                <th class="border p-1">Fecha/Turno</th>
+                <th class="border p-1">H.H</th>
+                <th class="border p-1">Coordinador</th>
+              </tr>
+            </thead>
+            <tbody id="pdf-activities-body"></tbody>
+          </table>
+        </div>
+
+        <div id="pdf-photos-container" class="space-y-2">
+          <h3 class="font-bold text-md text-gb-navy border-b mb-2">Evidencia Fotográfica</h3>
+          <div id="pdf-photos-grid" class="grid grid-cols-2 gap-4"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 text-xs">
+          <div>
+            <h3 class="font-bold text-gb-navy border-b mb-1">Guardia Sábado</h3>
+            <ul id="pdf-guards-sabado" class="list-disc pl-4"></ul>
+          </div>
+          <div>
+            <h3 class="font-bold text-gb-navy border-b mb-1">Guardia Domingo</h3>
+            <ul id="pdf-guards-domingo" class="list-disc pl-4"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- PIE DE PÁGINA -->
+  <footer class="bg-white border-t py-3 text-center text-xs text-gray-500">
+    Autor: Jaime Arreola — Versión 1.0[cite: 1]
+  </footer>
+
+  <!-- SCRIPT LÓGICA DE APLICACIÓN -->
+  <script>
+    // Inicializar IndexedDB
+    const db = new Dexie('GreenbrierGimsaDB');
+    db.version(1).stores({
+      reportes: 'id, fecha_creacion'
+    });
+
+    // Navegación entre Pantallas
+    function showScreen(screenName) {
+      ['home', 'form', 'history', 'backup'].forEach(s => {
+        document.getElementById(`screen-${s}`).classList.add('hidden');
+      });
+      document.getElementById(`screen-${screenName}`).classList.remove('hidden');
+      if (screenName === 'history') loadHistory();
+      lucide.createIcons();
+    }
+
+    // Inicializar Formulario
+    function createNewReport() {
+      document.getElementById('report-form').reset();
+      document.getElementById('report-id').value = crypto.randomUUID();
+      document.getElementById('form-title').innerText = "Nuevo Reporte de Mantenimiento";
+      document.getElementById('activities-container').innerHTML = '';
+      document.getElementById('guards-sabado').innerHTML = '';
+      document.getElementById('guards-domingo').innerHTML = '';
+
+      addActivityRow();
+      addGuardRow('sabado');
+      addGuardRow('domingo');
+
+      showScreen('form');
+    }
+
+    // Filas dinámicas Actividades
+    function addActivityRow(data = {}) {
+      const container = document.getElementById('activities-container');
+      const index = container.children.length;
+      const div = document.createElement('div');
+      div.className = "activity-row border rounded-lg p-4 bg-gray-50 space-y-3 relative";
+      div.innerHTML = `
+        <button type="button" onclick="this.parentElement.remove()" class="absolute top-2 right-2 text-red-500 hover:text-red-700">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Tipo Mantenimiento</label>
+            <select class="act-tipo w-full border rounded p-1.5 text-sm">
+              <option value="Correctivo" ${data.tipo === 'Correctivo' ? 'selected' : ''}>Correctivo</option>
+              <option value="Preventivo" ${data.tipo === 'Preventivo' ? 'selected' : ''}>Preventivo</option>
+              <option value="Predictivo" ${data.tipo === 'Predictivo' ? 'selected' : ''}>Predictivo</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Área</label>
+            <input type="text" class="act-area w-full border rounded p-1.5 text-sm" value="${data.area || ''}">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Coordinador</label>
+            <input type="text" class="act-coordinador w-full border rounded p-1.5 text-sm" value="${data.coordinador || ''}">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600">Descripción del trabajo</label>
+          <textarea class="act-desc w-full border rounded p-1.5 text-sm" rows="2">${data.descripcion || ''}</textarea>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Fecha</label>
+            <input type="date" class="act-fecha w-full border rounded p-1.5 text-sm" value="${data.fecha || new Date().toISOString().split('T')[0]}">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Turno</label>
+            <input type="text" class="act-turno w-full border rounded p-1.5 text-sm" value="${data.turno || ''}">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Tiempo estimado (H.H)</label>
+            <input type="number" step="0.5" class="act-tiempo w-full border rounded p-1.5 text-sm" value="${data.tiempo_hh || ''}">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600">Evidencia (Foto)</label>
+            <input type="file" accept="image/*" capture="environment" class="act-foto w-full text-xs" onchange="handleImageUpload(this)">
+            <input type="hidden" class="act-foto-base64" value="${data.foto || ''}">
+          </div>
+        </div>
+      `;
+      container.appendChild(div);
+      lucide.createIcons();
+    }
+
+    // Procesar imágenes a Base64
+    function handleImageUpload(input) {
+      const file = input.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          input.nextElementSibling.value = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    // Filas dinámicas Guardias
+    function addGuardRow(day, value = '') {
+      const container = document.getElementById(`guards-${day}`);
+      const index = container.children.length + 1;
+      const div = document.createElement('div');
+      div.className = "flex items-center gap-2";
+      div.innerHTML = `
+        <span class="text-xs font-bold w-6">#${index}</span>
+        <input type="text" class="guard-nombre border rounded p-1.5 text-sm flex-grow" value="${value}" placeholder="Nombre supervisor">
+        <button type="button" onclick="this.parentElement.remove()" class="text-red-500 hover:text-red-700">
+          <i data-lucide="x-circle" class="w-4 h-4"></i>
+        </button>
+      `;
+      container.appendChild(div);
+      lucide.createIcons();
+    }
+
+    // Guardar Reporte en IndexedDB
+    async function saveReport(generatePdf = false) {
+      const id = document.getElementById('report-id').value;
+      const actividades = Array.from(document.querySelectorAll('.activity-row')).map(row => ({
+        tipo_mantenimiento: row.querySelector('.act-tipo').value,
+        area: row.querySelector('.act-area').value,
+        coordinador: row.querySelector('.act-coordinador').value,
+        descripcion: row.querySelector('.act-desc').value,
+        fecha: row.querySelector('.act-fecha').value,
+        turno: row.querySelector('.act-turno').value,
+        tiempo_hh: parseFloat(row.querySelector('.act-tiempo').value) || 0,
+        foto: row.querySelector('.act-foto-base64').value
+      }));
+
+      const guardia_sabado = Array.from(document.querySelectorAll('#guards-sabado .guard-nombre')).map((i, idx) => ({ num: idx + 1, nombre: i.value }));
+      const guardia_domingo = Array.from(document.querySelectorAll('#guards-domingo .guard-nombre')).map((i, idx) => ({ num: idx + 1, nombre: i.value }));
+
+      const reportData = {
+        id,
+        fecha_creacion: new Date().toISOString(),
+        actividades,
+        guardia_sabado,
+        guardia_domingo
+      };
+
+      await db.reportes.put(reportData);
+
+      if (generatePdf) {
+        exportPDF(reportData);
+      } else {
+        alert('Reporte guardado con éxito localmente.');
+        showScreen('home');
+      }
+    }
+
+    // Cargar Historial
+    async function loadHistory() {
+      const search = document.getElementById('filter-search').value.toLowerCase();
+      const type = document.getElementById('filter-type').value;
+
+      let reports = await db.reportes.reverse().toArray();
+      const container = document.getElementById('history-list');
+      container.innerHTML = '';
+
+      reports = reports.filter(r => {
+        const matchType = !type || r.actividades.some(a => a.tipo_mantenimiento === type);
+        const matchSearch = !search || r.actividades.some(a => a.area.toLowerCase().includes(search) || a.coordinador.toLowerCase().includes(search));
+        return matchType && matchSearch;
+      });
+
+      if (reports.length === 0) {
+        container.innerHTML = `<div class="bg-white p-6 rounded-xl text-center text-gray-500">No se encontraron reportes.</div>`;
+        return;
+      }
+
+      reports.forEach(r => {
+        const dateStr = new Date(r.fecha_creacion).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const item = document.createElement('div');
+        item.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4";
+        item.innerHTML = `
+          <div>
+            <h4 class="font-bold text-gb-navy text-md">Reporte: ${r.id.substring(0, 8)}...</h4>
+            <p class="text-xs text-gray-500">${dateStr} — ${r.actividades.length} actividad(es)</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="editReport('${r.id}')" class="px-3 py-1.5 bg-blue-50 text-gb-blue text-xs font-semibold rounded-lg hover:bg-blue-100">Editar</button>
+            <button onclick="exportPDFById('${r.id}')" class="px-3 py-1.5 bg-green-50 text-green-700 text-xs font-semibold rounded-lg hover:bg-green-100">PDF</button>
+            <button onclick="shareReport('${r.id}')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg hover:bg-emerald-100">Compartir</button>
+            <button onclick="deleteReport('${r.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 text-xs font-semibold rounded-lg hover:bg-red-100">Eliminar</button>
+          </div>
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    // Generación de PDF
+    async function exportPDF(report) {
+      document.getElementById('pdf-id').innerText = `ID: ${report.id.substring(0, 8)}`;
+      document.getElementById('pdf-date').innerText = `Fecha: ${new Date(report.fecha_creacion).toLocaleDateString('es-MX')}`;
+
+      const body = document.getElementById('pdf-activities-body');
+      body.innerHTML = '';
+      const photosGrid = document.getElementById('pdf-photos-grid');
+      photosGrid.innerHTML = '';
+
+      report.actividades.forEach((a, idx) => {
+        body.innerHTML += `
+          <tr>
+            <td class="border p-1">${a.tipo_mantenimiento}</td>
+            <td class="border p-1">${a.area}</td>
+            <td class="border p-1">${a.descripcion}</td>
+            <td class="border p-1">${a.fecha} / ${a.turno}</td>
+            <td class="border p-1">${a.tiempo_hh}</td>
+            <td class="border p-1">${a.coordinador}</td>
+          </tr>
+        `;
+        if (a.foto) {
+          photosGrid.innerHTML += `
+            <div class="border p-1 rounded text-center">
+              <img src="${a.foto}" class="max-h-32 mx-auto rounded">
+              <p class="text-[10px] text-gray-500 mt-1">Actividad #${idx+1} - ${a.area}</p>
+            </div>
+          `;
+        }
+      });
+
+      document.getElementById('pdf-guards-sabado').innerHTML = report.guardia_sabado.map(g => `<li>${g.nombre}</li>`).join('');
+      document.getElementById('pdf-guards-domingo').innerHTML = report.guardia_domingo.map(g => `<li>${g.nombre}</li>`).join('');
+
+      const element = document.getElementById('pdf-template');
+      element.parentElement.classList.remove('hidden');
+
+      const opt = {
+        margin: 0.5,
+        filename: `Reporte_Greenbrier_${report.id.substring(0, 6)}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+      };
+
+      await html2pdf().set(opt).from(element).save();
+      element.parentElement.classList.add('hidden');
+    }
+
+    async function exportPDFById(id) {
+      const report = await db.reportes.get(id);
+      if (report) exportPDF(report);
+    }
+
+    // Editar / Duplicar
+    async function editReport(id) {
+      const r = await db.reportes.get(id);
+      if (!r) return;
+
+      document.getElementById('report-id').value = r.id;
+      document.getElementById('form-title').innerText = "Editar Reporte";
+      document.getElementById('activities-container').innerHTML = '';
+      document.getElementById('guards-sabado').innerHTML = '';
+      document.getElementById('guards-domingo').innerHTML = '';
+
+      r.actividades.forEach(a => addActivityRow(a));
+      r.guardia_sabado.forEach(g => addGuardRow('sabado', g.nombre));
+      r.guardia_domingo.forEach(g => addGuardRow('domingo', g.nombre));
+
+      showScreen('form');
+    }
+
+    function duplicateCurrentReport() {
+      document.getElementById('report-id').value = crypto.randomUUID();
+      document.getElementById('form-title').innerText = "Nuevo Reporte (Copia)";
+      alert("Copia creada como nuevo reporte. Modifica los campos que requieras y guarda.");
+    }
+
+    async function deleteReport(id) {
+      if (confirm('¿Deseas eliminar este reporte del dispositivo?')) {
+        await db.reportes.delete(id);
+        loadHistory();
+      }
+    }
+
+    // Compartir por WhatsApp / Correo
+    async function shareReport(id) {
+      const r = await db.reportes.get(id);
+      const text = `*Reporte Mantenimiento Greenbrier GIMSA*\nFecha: ${new Date(r.fecha_creacion).toLocaleDateString('es-MX')}\nActividades: ${r.actividades.length}\nResumen: ${r.actividades.map(a => a.area + ' (' + a.tipo_mantenimiento + ')').join(', ')}`;
+      
+      if (navigator.share) {
+        navigator.share({ title: 'Reporte Mantenimiento', text: text });
+      } else {
+        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
+      }
+    }
+
+    // Respaldos (Import/Export JSON)
+    async function exportBackup() {
+      const reports = await db.reportes.toArray();
+      const blob = new Blob([JSON.stringify(reports, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Respaldo_Greenbrier_GIMSA_${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+    }
+
+    async function importBackup() {
+      const fileInput = document.getElementById('import-file');
+      if (!fileInput.files[0]) return alert('Selecciona un archivo JSON');
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const reports = JSON.parse(e.target.result);
+          await db.reportes.bulkPut(reports);
+          alert('Respaldo restaurado con éxito.');
+          showScreen('history');
+        } catch (err) {
+          alert('Error al leer el archivo de respaldo.');
+        }
+      };
+      reader.readAsText(fileInput.files[0]);
+    }
+
+    // Inicializar íconos al cargar
+    lucide.createIcons();
+  </script>
+</body>
+</html>
